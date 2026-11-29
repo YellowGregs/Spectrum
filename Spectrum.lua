@@ -3655,6 +3655,446 @@ S.options = options
 end
 
 do
+local env = S.env
+local util = S.util
+local style = S.style
+local icons = S.icons
+local modal = S.modal
+
+local keybind_modal = {}
+local active
+local capture
+local capture_state = 0
+local captures = 0
+local dismiss
+
+local dim
+local card
+local pop
+local edge
+local rail
+local title_label
+local name_label
+local key_box
+local key_edge
+local key_icon
+local key_label
+local prompt_label
+local hint_label
+local close_hit
+local close_icon
+
+local function values()
+	return style.values
+end
+
+local function bold()
+	return style.values.font_bold
+end
+
+local function font()
+	return style.values.font
+end
+
+local function mono()
+	return style.values.font_mono
+end
+
+local function paint()
+	if not card or not card.Parent then
+		return
+	end
+	card.BackgroundColor3 = values().panel
+	edge.Color = values().line
+	edge.Transparency = 0.05
+	rail.BackgroundColor3 = values().accent
+	title_label.TextColor3 = values().muted
+	name_label.TextColor3 = values().text
+	key_box.BackgroundColor3 = values().raised
+	key_edge.Color = values().line
+	key_edge.Transparency = 0.35
+	key_label.TextColor3 = values().text
+	prompt_label.TextColor3 = values().accent
+	hint_label.TextColor3 = values().muted
+	if key_icon then
+		icons.tint(key_icon, values().muted)
+	end
+	if close_icon then
+		icons.tint(close_icon, values().muted)
+	end
+end
+
+local function ensure()
+	if card and card.Parent then
+		return
+	end
+
+	dim = util.new("TextButton", {
+		Name = "bind_backdrop",
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Active = true,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		Visible = false,
+		ZIndex = 29,
+		Parent = env.modal,
+	})
+	dim.Activated:Connect(function()
+		if active then
+			keybind_modal.cancel()
+		end
+	end)
+
+	card = util.new("Frame", {
+		Name = "bind_modal",
+		Active = true,
+		BackgroundColor3 = values().panel,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(320, 178),
+		Visible = false,
+		ZIndex = 30,
+		Parent = env.modal,
+	})
+	util.corner(card, 0)
+	util.depth(card, 0.75)
+	edge = util.stroke(card, values().line, 0.05)
+	util.shadow(card, 32, 0.18)
+	pop = util.new("UIScale", { Parent = card })
+
+	util.new("TextButton", {
+		Name = "shield",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Active = true,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ZIndex = 30,
+		Parent = card,
+	})
+
+	rail = util.new("Frame", {
+		Name = "accent",
+		BackgroundColor3 = values().accent,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 13),
+		Size = UDim2.fromOffset(2, 20),
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	title_label = util.new("TextLabel", {
+		Name = "title",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 0),
+		Size = UDim2.new(1, -60, 0, 36),
+		Font = bold(),
+		Text = "BIND KEY",
+		TextColor3 = values().muted,
+		TextSize = util.size(9),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	close_hit = util.new("TextButton", {
+		Name = "close",
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0, 18),
+		Size = UDim2.fromOffset(26, 26),
+		Text = "",
+		ZIndex = 34,
+		Parent = card,
+	})
+	util.corner(close_hit, 0)
+	util.hover(close_hit)
+	close_icon = icons.image(close_hit, "close", 9, values().muted)
+	if close_icon then
+		close_icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		close_icon.Position = UDim2.fromScale(0.5, 0.5)
+		icons.layer(close_icon, 35)
+	end
+	util.tap(close_hit, function()
+		if active then
+			keybind_modal.cancel()
+		end
+	end)
+
+	util.new("Frame", {
+		Name = "divider",
+		BackgroundColor3 = values().line,
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 0, 0, 35),
+		Size = UDim2.new(1, 0, 0, 1),
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	name_label = util.new("TextLabel", {
+		Name = "toggle_name",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 46),
+		Size = UDim2.new(1, -32, 0, 16),
+		Font = bold(),
+		Text = "",
+		TextColor3 = values().text,
+		TextSize = util.size(10),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	key_box = util.new("Frame", {
+		Name = "current_key",
+		BackgroundColor3 = values().raised,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(16, 68),
+		Size = UDim2.new(1, -32, 0, 38),
+		ZIndex = 31,
+		Parent = card,
+	})
+	util.corner(key_box, 0)
+	util.depth(key_box, 0.55)
+	key_edge = util.stroke(key_box, values().line, 0.35)
+	key_icon = icons.image(key_box, "key", 12, values().muted)
+	if key_icon then
+		key_icon.AnchorPoint = Vector2.new(0, 0.5)
+		key_icon.Position = UDim2.new(0, 12, 0.5, 0)
+		icons.layer(key_icon, 33)
+	end
+	key_label = util.new("TextLabel", {
+		Name = "key",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(key_icon and 32 or 12, 0),
+		Size = UDim2.new(1, key_icon and -44 or -24, 1, 0),
+		Font = mono(),
+		Text = "UNBOUND",
+		TextColor3 = values().text,
+		TextSize = util.size(11),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 33,
+		Parent = key_box,
+	})
+
+	prompt_label = util.new("TextLabel", {
+		Name = "prompt",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 119),
+		Size = UDim2.new(1, -32, 0, 14),
+		Font = bold(),
+		Text = "PRESS A KEY TO BIND",
+		TextColor3 = values().accent,
+		TextSize = util.size(10),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	hint_label = util.new("TextLabel", {
+		Name = "hint",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, 141),
+		Size = UDim2.new(1, -32, 0, 12),
+		Font = font(),
+		Text = "ESC CANCEL",
+		TextColor3 = values().muted,
+		TextSize = util.size(8),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 32,
+		Parent = card,
+	})
+
+	paint()
+end
+
+local function stop_capture()
+	if capture then
+		capture:Disconnect()
+		capture = nil
+	end
+end
+
+function keybind_modal.capturing()
+	return active ~= nil or S.binding == true
+end
+
+function keybind_modal.hold()
+	captures = captures + 1
+	capture_state = capture_state + 1
+	S.binding = true
+end
+
+function keybind_modal.release()
+	if captures > 0 then
+		captures = captures - 1
+	end
+	capture_state = capture_state + 1
+	if captures > 0 then
+		return
+	end
+	local state = capture_state
+	task.defer(function()
+		if capture_state == state and captures == 0 then
+			S.binding = false
+		end
+	end)
+end
+
+local function hide()
+	stop_capture()
+	if dim then
+		dim.Visible = false
+	end
+	if card then
+		card.Visible = false
+	end
+	keybind_modal.release()
+	if modal then
+		modal.drop(dismiss)
+	end
+end
+
+local function finish(key)
+	if not active then
+		return
+	end
+	local handler = active.on_bind
+	active = nil
+	hide()
+	if type(handler) == "function" then
+		pcall(handler, key)
+	end
+end
+
+local function clear()
+	if not active then
+		return
+	end
+	local handler = active.on_clear
+	active = nil
+	hide()
+	if type(handler) == "function" then
+		pcall(handler)
+	end
+end
+
+function keybind_modal.cancel()
+	if not active then
+		return
+	end
+	local handler = active.on_cancel
+	active = nil
+	hide()
+	if type(handler) == "function" then
+		pcall(handler)
+	end
+end
+
+function keybind_modal.close()
+	if not active then
+		return
+	end
+	active = nil
+	hide()
+end
+
+dismiss = function()
+	keybind_modal.cancel()
+end
+
+function keybind_modal.is_open()
+	return active ~= nil
+end
+
+function keybind_modal.is_owner(owner)
+	return active ~= nil and active.owner == owner
+end
+
+function keybind_modal.open(props)
+	props = type(props) == "table" and props or {}
+	if active then
+		keybind_modal.cancel()
+	end
+	ensure()
+
+	local key = type(props.key) == "string" and props.key ~= "" and props.key or nil
+	active = {
+		owner = props.owner,
+		on_bind = props.on_bind,
+		on_clear = props.on_clear,
+		on_cancel = props.on_cancel,
+	}
+
+	name_label.Text = string.upper(tostring(props.name or "Toggle"))
+	key_label.Text = key and string.upper(util.input_label(key)) or "UNBOUND"
+	prompt_label.Text = key and "PRESS A NEW KEY" or "PRESS A KEY TO BIND"
+	hint_label.Text = key and "ESC CANCEL   BACKSPACE CLEAR" or "ESC CANCEL"
+
+	local view = env.viewport()
+	card.Size = UDim2.fromOffset(math.clamp(view.X - 28, 250, 332), 178)
+	dim.Visible = true
+	dim.BackgroundTransparency = 1
+	util.tween(dim, 0.16, { BackgroundTransparency = 0.45 })
+	card.Visible = true
+	pop.Scale = 0.95
+	util.tween(pop, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
+
+	local focused = util.focused_text_box()
+	if focused then
+		pcall(function()
+			focused:ReleaseFocus()
+		end)
+	end
+
+	keybind_modal.hold()
+	modal.claim(dismiss)
+	stop_capture()
+	capture = env.uis.InputBegan:Connect(function(input)
+		if not active then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		local id = util.input_id(input)
+		if not id then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Escape then
+			keybind_modal.cancel()
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then
+			clear()
+			return
+		end
+		finish(id)
+	end)
+end
+
+function keybind_modal.destroy()
+	keybind_modal.close()
+	stop_capture()
+end
+
+style.paint(paint)
+
+S.keybind_modal = keybind_modal
+end
+
+do
 local config = {}
 
 local ROOT = "spectrum/configs"
@@ -3965,6 +4405,11 @@ end
 function config.apply()
 	for win, items in pairs(registry) do
 		local saved = data.values[win]
+		for key, api in pairs(items) do
+			if (not saved or saved[key] == nil) and type(api.reset) == "function" then
+				pcall(api.reset)
+			end
+		end
 		if saved then
 			for key, api in pairs(items) do
 				local value = saved[key]
@@ -9741,6 +10186,7 @@ local style = S.style
 local icons = S.icons
 local tooltip = S.tooltip
 local sounds = S.sounds
+local keybind_modal = S.keybind_modal
 local function bold()
 	return style.values.font_bold
 end
@@ -9751,6 +10197,26 @@ local function mono()
 	return style.values.font_mono
 end
 local inputs = {}
+
+local function capturing()
+	return S.binding == true or (keybind_modal ~= nil and keybind_modal.capturing())
+end
+
+local function capture_on()
+	if keybind_modal then
+		keybind_modal.hold()
+	else
+		S.binding = true
+	end
+end
+
+local function capture_off()
+	if keybind_modal then
+		keybind_modal.release()
+	else
+		S.binding = false
+	end
+end
 
 local function values()
 	return style.values
@@ -10035,6 +10501,7 @@ function inputs.toggle(win, text, a, b, opts)
 	local kind = tostring(opts.style or "switch"):lower()
 	local checkbox = kind == "checkbox" or kind == "check"
 	local disabled = opts.disabled == true
+	local pc = not mobile and not env.uis.TouchEnabled
 	local row = win._row()
 	local initial = state
 	local heading = label(row, text, 0)
@@ -10058,6 +10525,60 @@ function inputs.toggle(win, text, a, b, opts)
 		Parent = row,
 	})
 	util.hover(hit)
+
+	local bound_key
+	local bind_listening = false
+	local bind_id
+	local bind_held = {}
+	local badge
+	local badge_edge
+
+	local function sync_bind()
+		if not badge then
+			return
+		end
+		local active = bind_listening or bound_key ~= nil
+		badge.Visible = active
+		heading.Size = UDim2.new(1, -(inset + (active and 42 or 0)), 1, 0)
+		badge.BackgroundColor3 = values().raised
+		badge.BackgroundTransparency = 0.15
+		if bind_listening then
+			badge.Text = "..."
+			badge.TextColor3 = values().accent
+			badge_edge.Color = values().accent
+			badge_edge.Transparency = 0.1
+		elseif bound_key then
+			badge.Text = util.input_label(bound_key)
+			badge.TextColor3 = disabled and values().muted or values().text
+			badge_edge.Color = values().line
+			badge_edge.Transparency = 0.35
+		end
+	end
+
+	if pc then
+		badge = util.new("TextLabel", {
+			Name = "toggle_key",
+			BackgroundColor3 = values().raised,
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, checkbox and -31 or -45, 0.5, 0),
+			Size = UDim2.fromOffset(40, mobile and 18 or 15),
+			Font = mono(),
+			Text = "",
+			TextColor3 = values().text,
+			TextSize = util.size(mobile and 9 or 8),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Visible = false,
+			ZIndex = 3,
+			Parent = row,
+		})
+		util.corner(badge, 0)
+		util.depth(badge, 0.55)
+		badge_edge = util.stroke(badge, values().line, 0.35)
+		sync_bind()
+	end
 
 	local pop
 	local sync
@@ -10198,11 +10719,19 @@ function inputs.toggle(win, text, a, b, opts)
 	local function set_disabled(value)
 		disabled = value == true
 		hit.Active = not disabled
+		if disabled and bind_listening then
+			if keybind_modal and keybind_modal.is_owner(row) then
+				keybind_modal.close()
+			end
+			bind_listening = false
+			bind_held = {}
+		end
 		heading.TextColor3 = disabled and values().muted or values().text
 		if emblem then
 			icons.tint(emblem, disabled and values().line or values().muted)
 		end
 		sync()
+		sync_bind()
 		if S.featurelist then
 			S.featurelist.touch_if(opts, true)
 		end
@@ -10219,6 +10748,7 @@ function inputs.toggle(win, text, a, b, opts)
 			icons.tint(emblem, disabled and values().line or values().muted)
 		end
 		sync()
+		sync_bind()
 	end)
 
 	sync()
@@ -10238,12 +10768,185 @@ function inputs.toggle(win, text, a, b, opts)
 			end
 		end,
 	})
+	if pc then
+		bind_id = win._bind("bind", text, {
+			set = function(value)
+				bound_key = type(value) == "string" and value ~= "" and value or nil
+				sync_bind()
+			end,
+			reset = function()
+				if keybind_modal and keybind_modal.is_owner(row) then
+					keybind_modal.close()
+				end
+				bound_key = nil
+				bind_listening = false
+				bind_held = {}
+				sync_bind()
+			end,
+		})
+	end
+
+	local function cancel_bind(silent)
+		if not bind_listening then
+			return
+		end
+		if keybind_modal and keybind_modal.is_owner(row) then
+			keybind_modal.close()
+		end
+		bind_listening = false
+		bind_held = {}
+		sync_bind()
+		if not silent and sounds then
+			win._play_sound("close")
+		end
+	end
+
+	local function begin_bind()
+		if not pc or disabled then
+			return
+		end
+		if bind_listening then
+			cancel_bind()
+			return
+		end
+		if not keybind_modal or capturing() then
+			return
+		end
+		bind_listening = true
+		bind_held = {}
+		sync_bind()
+		if sounds then
+			win._play_sound("open")
+		end
+		if keybind_modal then
+			keybind_modal.open({
+				owner = row,
+				name = text,
+				key = bound_key,
+				on_bind = function(key)
+					bound_key = key
+					bind_listening = false
+					bind_held = {}
+					bind_held[key] = true
+					sync_bind()
+					if bind_id then
+						win._store(bind_id, key)
+					end
+					if sounds then
+						win._play_sound("toggle_on")
+					end
+				end,
+				on_clear = function()
+					bound_key = nil
+					bind_listening = false
+					bind_held = {}
+					sync_bind()
+					if bind_id then
+						win._store(bind_id, nil)
+					end
+					if sounds then
+						win._play_sound("click")
+					end
+				end,
+				on_cancel = function()
+					bind_listening = false
+					bind_held = {}
+					sync_bind()
+					if sounds then
+						win._play_sound("close")
+					end
+				end,
+			})
+		end
+	end
+
+	local function clear_bind()
+		if not pc or disabled then
+			return
+		end
+		if keybind_modal and keybind_modal.is_owner(row) then
+			keybind_modal.close()
+		end
+		bound_key = nil
+		bind_listening = false
+		bind_held = {}
+		sync_bind()
+		if bind_id then
+			win._store(bind_id, nil)
+		end
+		if sounds then
+			win._play_sound("click")
+		end
+	end
+
 	win._options(row, text, function()
-		return {
+		local actions = {
 			{ label = state and "Turn off" or "Turn on", icon = "sliders", accent = true, run = function() set(not state, true) end },
 			{ label = "Reset to default", icon = "arrow", run = function() set(initial, true) end },
 		}
+		if pc and not disabled then
+			local bind_label = "Bind key"
+			if bind_listening then
+				bind_label = "Cancel binding"
+			elseif bound_key then
+				bind_label = "Change key (" .. util.input_label(bound_key) .. ")"
+			end
+			actions[#actions + 1] = {
+				label = bind_label,
+				icon = "key",
+				accent = not bind_listening and bound_key == nil,
+				run = begin_bind,
+			}
+			if bound_key and not bind_listening then
+				actions[#actions + 1] = { label = "Clear key", icon = "close", run = clear_bind }
+			end
+		end
+		return actions
 	end)
+
+	if pc then
+		local bind_input = win._link(env.uis.InputBegan, function(input)
+			if disabled or capturing() or S.splash_open or util.focused_text_box() then
+				return
+			end
+			local id = util.input_id(input)
+			if not id or id ~= bound_key or bind_held[id] then
+				return
+			end
+			bind_held[id] = true
+			set(not state, true)
+		end)
+		local bind_release = win._link(env.uis.InputEnded, function(input)
+			local id = util.input_id(input)
+			if id then
+				bind_held[id] = nil
+			end
+		end)
+		local bind_visibility
+		if win.Gui then
+			bind_visibility = win._link(win.Gui:GetPropertyChangedSignal("Visible"), function()
+				if bind_listening and not win.Gui.Visible then
+					cancel_bind(true)
+				end
+			end)
+		end
+		row.Destroying:Connect(function()
+			if keybind_modal and keybind_modal.is_owner(row) then
+				keybind_modal.close()
+			end
+			bind_listening = false
+			bind_held = {}
+			if bind_input then
+				bind_input:Disconnect()
+			end
+			if bind_release then
+				bind_release:Disconnect()
+			end
+			if bind_visibility then
+				bind_visibility:Disconnect()
+			end
+		end)
+	end
 	win._nav_register(row, {
 		kind = "toggle",
 		label = text,
@@ -10824,11 +11527,18 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		if disabled then
 			return
 		end
+		if not listening and capturing() then
+			return
+		end
 		listening = not listening
 		if sounds then
 			win._play_sound(listening and "open" or "close")
 		end
-		S.binding = listening
+		if listening then
+			capture_on()
+		else
+			capture_off()
+		end
 		capture = {}
 		ordered = {}
 		sync()
@@ -10839,7 +11549,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	row.Destroying:Connect(function()
 		if listening then
 			listening = false
-			S.binding = false
+			capture_off()
 		end
 		if active then
 			active = false
@@ -10850,10 +11560,13 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	end)
 
 	local function cancel_capture()
+		local was_listening = listening
 		listening = false
-		S.binding = false
 		capture = {}
 		ordered = {}
+		if was_listening then
+			capture_off()
+		end
 		sync()
 	end
 
@@ -10915,6 +11628,9 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 			if callback then
 				callback(key, true)
 			end
+			return
+		end
+		if capturing() then
 			return
 		end
 		if processed or util.focused_text_box() or S.splash_open or not win.Gui.Visible then
@@ -10988,7 +11704,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		if disabled then
 			if listening then
 				listening = false
-				S.binding = false
+				capture_off()
 			end
 			held = {}
 			if active then
@@ -13697,7 +14413,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.2.8"
+Library.Build = "1.2.11"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
@@ -14177,6 +14893,9 @@ function Library:Destroy()
 	end
 	if S.modal then
 		pcall(S.modal.dismiss)
+	end
+	if S.keybind_modal and S.keybind_modal.destroy then
+		pcall(S.keybind_modal.destroy)
 	end
 	if S.sounds and S.sounds.destroy then
 		pcall(S.sounds.destroy)

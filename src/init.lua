@@ -5,7 +5,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.2.8"
+Library.Build = "1.2.11"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
@@ -485,6 +485,9 @@ function Library:Destroy()
 	end
 	if S.modal then
 		pcall(S.modal.dismiss)
+	end
+	if S.keybind_modal and S.keybind_modal.destroy then
+		pcall(S.keybind_modal.destroy)
 	end
 	if S.sounds and S.sounds.destroy then
 		pcall(S.sounds.destroy)

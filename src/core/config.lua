@@ -310,6 +310,11 @@ end
 function config.apply()
 	for win, items in pairs(registry) do
 		local saved = data.values[win]
+		for key, api in pairs(items) do
+			if (not saved or saved[key] == nil) and type(api.reset) == "function" then
+				pcall(api.reset)
+			end
+		end
 		if saved then
 			for key, api in pairs(items) do
 				local value = saved[key]

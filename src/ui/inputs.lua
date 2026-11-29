@@ -6,6 +6,7 @@ local style = S.style
 local icons = S.icons
 local tooltip = S.tooltip
 local sounds = S.sounds
+local keybind_modal = S.keybind_modal
 local function bold()
 	return style.values.font_bold
 end
@@ -16,6 +17,26 @@ local function mono()
 	return style.values.font_mono
 end
 local inputs = {}
+
+local function capturing()
+	return S.binding == true or (keybind_modal ~= nil and keybind_modal.capturing())
+end
+
+local function capture_on()
+	if keybind_modal then
+		keybind_modal.hold()
+	else
+		S.binding = true
+	end
+end
+
+local function capture_off()
+	if keybind_modal then
+		keybind_modal.release()
+	else
+		S.binding = false
+	end
+end
 
 local function values()
 	return style.values
@@ -300,6 +321,7 @@ function inputs.toggle(win, text, a, b, opts)
 	local kind = tostring(opts.style or "switch"):lower()
 	local checkbox = kind == "checkbox" or kind == "check"
 	local disabled = opts.disabled == true
+	local pc = not mobile and not env.uis.TouchEnabled
 	local row = win._row()
 	local initial = state
 	local heading = label(row, text, 0)
@@ -323,6 +345,60 @@ function inputs.toggle(win, text, a, b, opts)
 		Parent = row,
 	})
 	util.hover(hit)
+
+	local bound_key
+	local bind_listening = false
+	local bind_id
+	local bind_held = {}
+	local badge
+	local badge_edge
+
+	local function sync_bind()
+		if not badge then
+			return
+		end
+		local active = bind_listening or bound_key ~= nil
+		badge.Visible = active
+		heading.Size = UDim2.new(1, -(inset + (active and 42 or 0)), 1, 0)
+		badge.BackgroundColor3 = values().raised
+		badge.BackgroundTransparency = 0.15
+		if bind_listening then
+			badge.Text = "..."
+			badge.TextColor3 = values().accent
+			badge_edge.Color = values().accent
+			badge_edge.Transparency = 0.1
+		elseif bound_key then
+			badge.Text = util.input_label(bound_key)
+			badge.TextColor3 = disabled and values().muted or values().text
+			badge_edge.Color = values().line
+			badge_edge.Transparency = 0.35
+		end
+	end
+
+	if pc then
+		badge = util.new("TextLabel", {
+			Name = "toggle_key",
+			BackgroundColor3 = values().raised,
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, checkbox and -31 or -45, 0.5, 0),
+			Size = UDim2.fromOffset(40, mobile and 18 or 15),
+			Font = mono(),
+			Text = "",
+			TextColor3 = values().text,
+			TextSize = util.size(mobile and 9 or 8),
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Visible = false,
+			ZIndex = 3,
+			Parent = row,
+		})
+		util.corner(badge, 0)
+		util.depth(badge, 0.55)
+		badge_edge = util.stroke(badge, values().line, 0.35)
+		sync_bind()
+	end
 
 	local pop
 	local sync
@@ -463,11 +539,19 @@ function inputs.toggle(win, text, a, b, opts)
 	local function set_disabled(value)
 		disabled = value == true
 		hit.Active = not disabled
+		if disabled and bind_listening then
+			if keybind_modal and keybind_modal.is_owner(row) then
+				keybind_modal.close()
+			end
+			bind_listening = false
+			bind_held = {}
+		end
 		heading.TextColor3 = disabled and values().muted or values().text
 		if emblem then
 			icons.tint(emblem, disabled and values().line or values().muted)
 		end
 		sync()
+		sync_bind()
 		if S.featurelist then
 			S.featurelist.touch_if(opts, true)
 		end
@@ -484,6 +568,7 @@ function inputs.toggle(win, text, a, b, opts)
 			icons.tint(emblem, disabled and values().line or values().muted)
 		end
 		sync()
+		sync_bind()
 	end)
 
 	sync()
@@ -503,12 +588,185 @@ function inputs.toggle(win, text, a, b, opts)
 			end
 		end,
 	})
+	if pc then
+		bind_id = win._bind("bind", text, {
+			set = function(value)
+				bound_key = type(value) == "string" and value ~= "" and value or nil
+				sync_bind()
+			end,
+			reset = function()
+				if keybind_modal and keybind_modal.is_owner(row) then
+					keybind_modal.close()
+				end
+				bound_key = nil
+				bind_listening = false
+				bind_held = {}
+				sync_bind()
+			end,
+		})
+	end
+
+	local function cancel_bind(silent)
+		if not bind_listening then
+			return
+		end
+		if keybind_modal and keybind_modal.is_owner(row) then
+			keybind_modal.close()
+		end
+		bind_listening = false
+		bind_held = {}
+		sync_bind()
+		if not silent and sounds then
+			win._play_sound("close")
+		end
+	end
+
+	local function begin_bind()
+		if not pc or disabled then
+			return
+		end
+		if bind_listening then
+			cancel_bind()
+			return
+		end
+		if not keybind_modal or capturing() then
+			return
+		end
+		bind_listening = true
+		bind_held = {}
+		sync_bind()
+		if sounds then
+			win._play_sound("open")
+		end
+		if keybind_modal then
+			keybind_modal.open({
+				owner = row,
+				name = text,
+				key = bound_key,
+				on_bind = function(key)
+					bound_key = key
+					bind_listening = false
+					bind_held = {}
+					bind_held[key] = true
+					sync_bind()
+					if bind_id then
+						win._store(bind_id, key)
+					end
+					if sounds then
+						win._play_sound("toggle_on")
+					end
+				end,
+				on_clear = function()
+					bound_key = nil
+					bind_listening = false
+					bind_held = {}
+					sync_bind()
+					if bind_id then
+						win._store(bind_id, nil)
+					end
+					if sounds then
+						win._play_sound("click")
+					end
+				end,
+				on_cancel = function()
+					bind_listening = false
+					bind_held = {}
+					sync_bind()
+					if sounds then
+						win._play_sound("close")
+					end
+				end,
+			})
+		end
+	end
+
+	local function clear_bind()
+		if not pc or disabled then
+			return
+		end
+		if keybind_modal and keybind_modal.is_owner(row) then
+			keybind_modal.close()
+		end
+		bound_key = nil
+		bind_listening = false
+		bind_held = {}
+		sync_bind()
+		if bind_id then
+			win._store(bind_id, nil)
+		end
+		if sounds then
+			win._play_sound("click")
+		end
+	end
+
 	win._options(row, text, function()
-		return {
+		local actions = {
 			{ label = state and "Turn off" or "Turn on", icon = "sliders", accent = true, run = function() set(not state, true) end },
 			{ label = "Reset to default", icon = "arrow", run = function() set(initial, true) end },
 		}
+		if pc and not disabled then
+			local bind_label = "Bind key"
+			if bind_listening then
+				bind_label = "Cancel binding"
+			elseif bound_key then
+				bind_label = "Change key (" .. util.input_label(bound_key) .. ")"
+			end
+			actions[#actions + 1] = {
+				label = bind_label,
+				icon = "key",
+				accent = not bind_listening and bound_key == nil,
+				run = begin_bind,
+			}
+			if bound_key and not bind_listening then
+				actions[#actions + 1] = { label = "Clear key", icon = "close", run = clear_bind }
+			end
+		end
+		return actions
 	end)
+
+	if pc then
+		local bind_input = win._link(env.uis.InputBegan, function(input)
+			if disabled or capturing() or S.splash_open or util.focused_text_box() then
+				return
+			end
+			local id = util.input_id(input)
+			if not id or id ~= bound_key or bind_held[id] then
+				return
+			end
+			bind_held[id] = true
+			set(not state, true)
+		end)
+		local bind_release = win._link(env.uis.InputEnded, function(input)
+			local id = util.input_id(input)
+			if id then
+				bind_held[id] = nil
+			end
+		end)
+		local bind_visibility
+		if win.Gui then
+			bind_visibility = win._link(win.Gui:GetPropertyChangedSignal("Visible"), function()
+				if bind_listening and not win.Gui.Visible then
+					cancel_bind(true)
+				end
+			end)
+		end
+		row.Destroying:Connect(function()
+			if keybind_modal and keybind_modal.is_owner(row) then
+				keybind_modal.close()
+			end
+			bind_listening = false
+			bind_held = {}
+			if bind_input then
+				bind_input:Disconnect()
+			end
+			if bind_release then
+				bind_release:Disconnect()
+			end
+			if bind_visibility then
+				bind_visibility:Disconnect()
+			end
+		end)
+	end
 	win._nav_register(row, {
 		kind = "toggle",
 		label = text,
@@ -1089,11 +1347,18 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		if disabled then
 			return
 		end
+		if not listening and capturing() then
+			return
+		end
 		listening = not listening
 		if sounds then
 			win._play_sound(listening and "open" or "close")
 		end
-		S.binding = listening
+		if listening then
+			capture_on()
+		else
+			capture_off()
+		end
 		capture = {}
 		ordered = {}
 		sync()
@@ -1104,7 +1369,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	row.Destroying:Connect(function()
 		if listening then
 			listening = false
-			S.binding = false
+			capture_off()
 		end
 		if active then
 			active = false
@@ -1115,10 +1380,13 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	end)
 
 	local function cancel_capture()
+		local was_listening = listening
 		listening = false
-		S.binding = false
 		capture = {}
 		ordered = {}
+		if was_listening then
+			capture_off()
+		end
 		sync()
 	end
 
@@ -1180,6 +1448,9 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 			if callback then
 				callback(key, true)
 			end
+			return
+		end
+		if capturing() then
 			return
 		end
 		if processed or util.focused_text_box() or S.splash_open or not win.Gui.Visible then
@@ -1253,7 +1524,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		if disabled then
 			if listening then
 				listening = false
-				S.binding = false
+				capture_off()
 			end
 			held = {}
 			if active then

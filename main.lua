@@ -8,6 +8,7 @@ local MODULES = {
 	"src/core/background",
 	"src/core/modal",
 	"src/core/options",
+	"src/core/keybind_modal",
 	"src/core/config",
 	"src/core/launcher",
 	"src/core/sounddata",
