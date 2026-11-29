@@ -410,6 +410,9 @@ function keybind_modal.open(props)
 		if not active then
 			return
 		end
+		if util.focused_text_box() then
+			return
+		end
 		if input.UserInputType ~= Enum.UserInputType.Keyboard then
 			return
 		end

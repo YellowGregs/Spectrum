@@ -4065,6 +4065,9 @@ function keybind_modal.open(props)
 		if not active then
 			return
 		end
+		if util.focused_text_box() then
+			return
+		end
 		if input.UserInputType ~= Enum.UserInputType.Keyboard then
 			return
 		end
@@ -11403,6 +11406,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	local combo = opts.combo == true
 	local capture = {}
 	local ordered = {}
+	local bind_visibility
 
 	local function display(value)
 		if value == nil or value == "" then
@@ -11547,6 +11551,9 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	util.tap(pill, toggle_capture)
 
 	row.Destroying:Connect(function()
+		if bind_visibility then
+			bind_visibility:Disconnect()
+		end
 		if listening then
 			listening = false
 			capture_off()
@@ -11570,6 +11577,14 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		sync()
 	end
 
+	if win.Gui then
+		bind_visibility = win._link(win.Gui:GetPropertyChangedSignal("Visible"), function()
+			if listening and not win.Gui.Visible then
+				cancel_capture()
+			end
+		end)
+	end
+
 	local function clear_key()
 		key = nil
 		toggled = false
@@ -11590,6 +11605,13 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		end
 		local id = util.input_id(input)
 		if listening then
+			if util.focused_text_box() then
+				return
+			end
+			if S.splash_open or not win.Gui.Visible then
+				cancel_capture()
+				return
+			end
 			if not id then
 				return
 			end
@@ -14413,7 +14435,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.2.11"
+Library.Build = "1.2.12"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
