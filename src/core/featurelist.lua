@@ -563,20 +563,6 @@ local function rgb_gradient(row)
 	return row.rgb_gradient
 end
 
-local function rgb_value_gradient(row)
-	if row.rgb_value_gradient and row.rgb_value_gradient.Parent then
-		return row.rgb_value_gradient
-	end
-	row.rgb_value_gradient = util.new("UIGradient", {
-		Name = "rgb_value",
-		Color = RGB_SEQUENCE,
-		Enabled = false,
-		Rotation = 90,
-		Parent = row.value,
-	})
-	return row.rgb_value_gradient
-end
-
 local function rgb_phase(phase)
 	return (phase * 0.16) % 1
 end
@@ -604,20 +590,12 @@ local function paint_rgb(phase)
 		local hue = (base - index / total) % 1
 		local next_hue = (base - (index + 1) / total) % 1
 		row.label.TextColor3 = Color3.new(1, 1, 1)
-		row.value.TextColor3 = Color3.new(1, 1, 1)
 		local gradient = rgb_gradient(row)
 		gradient.Enabled = true
 		gradient.Offset = Vector2.new(0, 0)
 		gradient.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromHSV(hue, 0.92, 1)),
 			ColorSequenceKeypoint.new(1, Color3.fromHSV(next_hue, 0.92, 1)),
-		})
-		local value_gradient = rgb_value_gradient(row)
-		value_gradient.Enabled = true
-		value_gradient.Offset = Vector2.new(0, 0)
-		value_gradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromHSV(hue, 0.52, 1)),
-			ColorSequenceKeypoint.new(1, Color3.fromHSV(next_hue, 0.52, 1)),
 		})
 		if row.edge then
 			row.edge.Color = Color3.new(1, 1, 1)
@@ -689,9 +667,6 @@ local function paint()
 		if row.rgb_gradient then
 			row.rgb_gradient.Enabled = false
 		end
-		if row.rgb_value_gradient then
-			row.rgb_value_gradient.Enabled = false
-		end
 		if row.appearing then
 			grow_row(row)
 		end
@@ -701,9 +676,6 @@ local function paint()
 		row.value.TextColor3 = values().text
 		if row.rgb_gradient then
 			row.rgb_gradient.Enabled = false
-		end
-		if row.rgb_value_gradient then
-			row.rgb_value_gradient.Enabled = false
 		end
 		if row.edge then
 			row.edge.Color = values().line
