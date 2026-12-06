@@ -169,7 +169,7 @@ local rail = util.new("Frame", {
 })
 util.corner(rail, 0)
 local rail_gradient = util.new("UIGradient", {
-	Name = "rgb",
+	Name = "shade",
 	Color = RAIL_SHADE,
 	Enabled = true,
 	Rotation = 90,
@@ -687,6 +687,47 @@ local function paint()
 	end
 end
 
+local function dedupe(list)
+	local unique = {}
+	local slots = {}
+	for _, entry in ipairs(list) do
+		local key = string.lower((entry.label:gsub("^%s+", ""):gsub("%s+$", "")))
+		entry.id = "label:" .. key
+		local slot = slots[key]
+		if slot then
+			if entry.seq < slot.owner.seq then
+				slot.owner = entry
+			end
+			if entry.seq > slot.value.seq then
+				slot.value = entry
+			end
+			if entry.explicit_order ~= nil and (slot.pinned == nil or entry.explicit_order < slot.pinned.explicit_order) then
+				slot.pinned = entry
+			end
+		else
+			slots[key] = {
+				index = #unique + 1,
+				owner = entry,
+				value = entry,
+				pinned = entry.explicit_order ~= nil and entry or nil,
+			}
+			unique[#unique + 1] = entry
+		end
+	end
+	for _, slot in pairs(slots) do
+		local owner = slot.owner
+		local newest = slot.value
+		owner.label = newest.label
+		owner.value = newest.value
+		if owner.explicit_order == nil and slot.pinned ~= nil then
+			owner.explicit_order = slot.pinned.explicit_order
+			owner.order = slot.pinned.order
+		end
+		unique[slot.index] = owner
+	end
+	return unique
+end
+
 local function collect()
 	if manual_mode then
 		local out = {}
@@ -699,6 +740,7 @@ local function collect()
 			}
 			out[#out + 1] = entry
 		end
+		out = dedupe(out)
 		apply_density(#out)
 		for _, entry in ipairs(out) do
 			entry.width = select(3, row_metrics(entry))
@@ -728,6 +770,7 @@ local function collect()
 			end
 		end
 	end
+	candidates = dedupe(candidates)
 	apply_density(#candidates)
 	for _, entry in ipairs(candidates) do
 		entry.width = select(3, row_metrics(entry))
