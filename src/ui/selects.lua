@@ -1864,6 +1864,9 @@ function selects.colorpicker(win, title, default, callback, icon, opts)
 			if hex:IsFocused() then
 				hex:ReleaseFocus()
 			end
+			if rgb:IsFocused() then
+				rgb:ReleaseFocus()
+			end
 		end
 		hex.TextColor3 = disabled and values().muted or values().text
 		rgb.TextColor3 = disabled and values().muted or values().text
@@ -1888,11 +1891,11 @@ function selects.colorpicker(win, title, default, callback, icon, opts)
 		edge.Color = values().line
 		hex.BackgroundColor3 = values().raised
 		hex.TextColor3 = disabled and values().muted or values().text
-		hex_edge.Color = values().line
+		hex_edge.Color = hex:IsFocused() and values().accent or values().line
 		rgb.BackgroundColor3 = values().raised
 		rgb.TextColor3 = disabled and values().muted or values().text
 		rgb.PlaceholderColor3 = values().muted
-		rgb_edge.Color = values().line
+		rgb_edge.Color = rgb:IsFocused() and values().accent or values().line
 		rgb_label.TextColor3 = values().muted
 		copy_btn.BackgroundColor3 = values().raised
 		copy_edge.Color = values().line

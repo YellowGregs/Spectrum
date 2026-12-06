@@ -458,7 +458,7 @@ function text.textbox(win, title, default, callback, icon, opts)
 		box.BackgroundColor3 = values().raised
 		box.TextColor3 = disabled and values().muted or values().text
 		box.PlaceholderColor3 = values().muted
-		edge.Color = values().line
+		edge.Color = box:IsFocused() and values().accent or values().line
 		name.TextColor3 = disabled and values().muted or values().text
 		if emblem then
 			icons.tint(emblem, disabled and values().line or values().muted)

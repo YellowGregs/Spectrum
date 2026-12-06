@@ -15,6 +15,7 @@ local TextService = game:GetService("TextService")
 
 local right_bleed = 8
 local bottom_gap = 24
+local corner = 6
 
 local holder = util.new("Frame", {
 	Name = "notifications",
@@ -134,7 +135,7 @@ local function notify(title, body, duration, kind)
 		Size = UDim2.new(1, 0, 0, 0),
 		Parent = holder,
 	})
-	util.corner(face, 6)
+	util.corner(face, corner)
 	util.stroke(face, style.values.line, 0.55)
 	util.depth(face, 0.8)
 	util.shadow(face, 22, 0.32)
@@ -148,7 +149,7 @@ local function notify(title, body, duration, kind)
 		ZIndex = 1,
 		Parent = face,
 	})
-	util.corner(scrim, 6)
+	util.corner(scrim, corner)
 
 	local content = util.new("Frame", {
 		Name = "content",
@@ -259,10 +260,10 @@ local function notify(title, body, duration, kind)
 		BackgroundColor3 = style.values.line,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.new(0, 0, 1, -2),
-		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.new(0, corner, 1, -2),
+		Size = UDim2.new(1, -corner * 2, 0, 2),
 		ZIndex = 4,
-		Parent = content,
+		Parent = face,
 	})
 
 	local line = util.new("Frame", {

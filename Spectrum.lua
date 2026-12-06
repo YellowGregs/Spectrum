@@ -610,6 +610,48 @@ function util.font(object, role)
 end
 
 local themed = {}
+local edges = setmetatable({}, { __mode = "k" })
+
+local function corner_radius(object)
+	local corner = object:FindFirstChildOfClass("UICorner")
+	if not corner then
+		return 0
+	end
+	return math.max(0, corner.CornerRadius.Offset)
+end
+
+local function fit_edges(object)
+	local strips = edges[object]
+	if not strips then
+		return
+	end
+	local run = corner_radius(object)
+	local side = math.max(1, run)
+	if strips.top then
+		strips.top.Position = UDim2.new(0, run, 0, 0)
+		strips.top.Size = UDim2.new(1, -2 * run, 0, 1)
+	end
+	if strips.bottom then
+		strips.bottom.Position = UDim2.new(0, run, 1, -1)
+		strips.bottom.Size = UDim2.new(1, -2 * run, 0, 1)
+	end
+	if strips.left then
+		strips.left.Position = UDim2.new(0, 0, 0, side)
+		strips.left.Size = UDim2.new(0, 1, 1, -2 * side)
+	end
+	if strips.right then
+		strips.right.Position = UDim2.new(1, -1, 0, side)
+		strips.right.Size = UDim2.new(0, 1, 1, -2 * side)
+	end
+end
+
+local function register_edges(object, top, bottom, left, right)
+	edges[object] = { top = top, bottom = bottom, left = left, right = right }
+	fit_edges(object)
+	object.Destroying:Connect(function()
+		edges[object] = nil
+	end)
+end
 
 function util.corner(object, radius)
 	local corner = util.new("UICorner", {
@@ -619,6 +661,7 @@ function util.corner(object, radius)
 	if radius == nil then
 		themed[#themed + 1] = corner
 	end
+	fit_edges(object)
 	return corner
 end
 
@@ -686,16 +729,30 @@ function util.shadow(object, blur, transparency)
 			ZIndex = math.max(0, (object.ZIndex or 1) - 1),
 			Parent = parent,
 		})
-		local corner = object:FindFirstChildOfClass("UICorner")
-		if corner then
-			pcall(function()
-				local copy = Instance.new("UICorner")
-				copy.CornerRadius = corner.CornerRadius
-				copy.Parent = layer
-			end)
-		end
-
 		local links = {}
+		local function sync_corner()
+			if not layer.Parent then
+				return
+			end
+			local corner = object:FindFirstChildOfClass("UICorner")
+			local copy = layer:FindFirstChildOfClass("UICorner")
+			if corner then
+				if not copy then
+					copy = Instance.new("UICorner")
+					copy.Parent = layer
+				end
+				copy.CornerRadius = corner.CornerRadius
+			elseif copy then
+				copy:Destroy()
+			end
+		end
+		local function watch_corner()
+			local corner = object:FindFirstChildOfClass("UICorner")
+			if not corner then
+				return
+			end
+			links[#links + 1] = corner:GetPropertyChangedSignal("CornerRadius"):Connect(sync_corner)
+		end
 		local function sync()
 			if not layer.Parent then
 				return
@@ -710,10 +767,18 @@ function util.shadow(object, blur, transparency)
 			layer.Size = object.Size
 			layer.Visible = object.Visible
 			layer.ZIndex = math.max(0, (object.ZIndex or 1) - 1)
+			sync_corner()
 		end
 		for _, property in ipairs({ "Position", "Size", "AnchorPoint", "Visible", "ZIndex" }) do
 			links[#links + 1] = object:GetPropertyChangedSignal(property):Connect(sync)
 		end
+		links[#links + 1] = object.ChildAdded:Connect(function(child)
+			if child:IsA("UICorner") then
+				watch_corner()
+				sync_corner()
+			end
+		end)
+		watch_corner()
 		links[#links + 1] = object:GetPropertyChangedSignal("Parent"):Connect(function()
 			if object.Parent and not has_layout(object.Parent) then
 				layer.Parent = object.Parent
@@ -794,6 +859,7 @@ function util.depth(object, strength)
 		ZIndex = z,
 		Parent = object,
 	})
+	register_edges(object, top, bottom, left, right)
 	return top, bottom, left, right
 end
 
@@ -851,6 +917,7 @@ function util.inset(object, strength)
 		ZIndex = z,
 		Parent = object,
 	})
+	register_edges(object, top, bottom, left, right)
 	return top, bottom, left, right
 end
 
@@ -1067,6 +1134,9 @@ style.paint(function()
 		if corner.Parent then
 			corner.CornerRadius = UDim.new(0, style.values.radius)
 		end
+	end
+	for object in pairs(edges) do
+		fit_edges(object)
 	end
 end)
 
@@ -6307,6 +6377,7 @@ local TextService = game:GetService("TextService")
 
 local right_bleed = 8
 local bottom_gap = 24
+local corner = 6
 
 local holder = util.new("Frame", {
 	Name = "notifications",
@@ -6426,7 +6497,7 @@ local function notify(title, body, duration, kind)
 		Size = UDim2.new(1, 0, 0, 0),
 		Parent = holder,
 	})
-	util.corner(face, 6)
+	util.corner(face, corner)
 	util.stroke(face, style.values.line, 0.55)
 	util.depth(face, 0.8)
 	util.shadow(face, 22, 0.32)
@@ -6440,7 +6511,7 @@ local function notify(title, body, duration, kind)
 		ZIndex = 1,
 		Parent = face,
 	})
-	util.corner(scrim, 6)
+	util.corner(scrim, corner)
 
 	local content = util.new("Frame", {
 		Name = "content",
@@ -6546,15 +6617,14 @@ local function notify(title, body, duration, kind)
 		icons.tint(close_icon, close_color)
 	end)
 	]]
-
 	local rail = util.new("Frame", {
 		BackgroundColor3 = style.values.line,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.new(0, 0, 1, -2),
-		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.new(0, corner, 1, -2),
+		Size = UDim2.new(1, -corner * 2, 0, 2),
 		ZIndex = 4,
-		Parent = content,
+		Parent = face,
 	})
 
 	local line = util.new("Frame", {
@@ -13673,6 +13743,9 @@ function selects.colorpicker(win, title, default, callback, icon, opts)
 			if hex:IsFocused() then
 				hex:ReleaseFocus()
 			end
+			if rgb:IsFocused() then
+				rgb:ReleaseFocus()
+			end
 		end
 		hex.TextColor3 = disabled and values().muted or values().text
 		rgb.TextColor3 = disabled and values().muted or values().text
@@ -13697,11 +13770,11 @@ function selects.colorpicker(win, title, default, callback, icon, opts)
 		edge.Color = values().line
 		hex.BackgroundColor3 = values().raised
 		hex.TextColor3 = disabled and values().muted or values().text
-		hex_edge.Color = values().line
+		hex_edge.Color = hex:IsFocused() and values().accent or values().line
 		rgb.BackgroundColor3 = values().raised
 		rgb.TextColor3 = disabled and values().muted or values().text
 		rgb.PlaceholderColor3 = values().muted
-		rgb_edge.Color = values().line
+		rgb_edge.Color = rgb:IsFocused() and values().accent or values().line
 		rgb_label.TextColor3 = values().muted
 		copy_btn.BackgroundColor3 = values().raised
 		copy_edge.Color = values().line
@@ -14274,7 +14347,7 @@ function text.textbox(win, title, default, callback, icon, opts)
 		box.BackgroundColor3 = values().raised
 		box.TextColor3 = disabled and values().muted or values().text
 		box.PlaceholderColor3 = values().muted
-		edge.Color = values().line
+		edge.Color = box:IsFocused() and values().accent or values().line
 		name.TextColor3 = disabled and values().muted or values().text
 		if emblem then
 			icons.tint(emblem, disabled and values().line or values().muted)
@@ -14407,7 +14480,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.2.13"
+Library.Build = "1.2.17"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
