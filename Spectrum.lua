@@ -4277,12 +4277,130 @@ local function copy(value)
 	return out
 end
 
-local function encode()
-	if not http then
+local escapes = {
+	['"'] = '\\"',
+	["\\"] = "\\\\",
+	["\b"] = "\\b",
+	["\f"] = "\\f",
+	["\n"] = "\\n",
+	["\r"] = "\\r",
+	["\t"] = "\\t",
+}
+
+local function quoted(value)
+	local body = string.gsub(value, "[%z\1-\31\"\\]", function(char)
+		return escapes[char] or string.format("\\u%04x", string.byte(char))
+	end)
+	return '"' .. body .. '"'
+end
+
+local function is_list(value)
+-- dense 1..n arrays only: count == highest rules out sparse or mixed keys, no clue why i havent added or done this shit :sob:
+	local count = 0
+	local highest = 0
+	for key in pairs(value) do
+		if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then
+			return false
+		end
+		count = count + 1
+		if key > highest then
+			highest = key
+		end
+	end
+	return count > 0 and count == highest
+end
+
+local function encode_json(value)
+	local indent = "  "
+	local seen = {}
+	local out = {}
+	local write
+
+	local function pad(depth)
+		return string.rep(indent, depth)
+	end
+
+	local function write_list(items, depth)
+		out[#out + 1] = "[\n"
+		for index = 1, #items do
+			out[#out + 1] = pad(depth + 1)
+			if not write(items[index], depth + 1) then
+				return false
+			end
+			out[#out + 1] = index < #items and ",\n" or "\n"
+		end
+		out[#out + 1] = pad(depth) .. "]"
+		return true
+	end
+
+	local function write_map(map, depth)
+		local keys = {}
+		for key in pairs(map) do
+			keys[#keys + 1] = key
+		end
+		table.sort(keys, function(a, b)
+			local ta, tb = type(a), type(b)
+			if ta ~= tb then
+				return ta < tb
+			end
+			if ta == "number" or ta == "string" then
+				return a < b
+			end
+			return tostring(a) < tostring(b)
+		end)
+		if #keys == 0 then
+			out[#out + 1] = "{}"
+			return true
+		end
+		out[#out + 1] = "{\n"
+		for index = 1, #keys do
+			local key = keys[index]
+			out[#out + 1] = pad(depth + 1) .. quoted(tostring(key)) .. ": "
+			if not write(map[key], depth + 1) then
+				return false
+			end
+			out[#out + 1] = index < #keys and ",\n" or "\n"
+		end
+		out[#out + 1] = pad(depth) .. "}"
+		return true
+	end
+
+	write = function(item, depth)
+		local kind = type(item)
+		if kind == "string" then
+			out[#out + 1] = quoted(item)
+		elseif kind == "number" then
+			if item ~= item or item == math.huge or item == -math.huge then
+				return false
+			end
+			out[#out + 1] = tostring(item)
+		elseif kind == "boolean" then
+			out[#out + 1] = item and "true" or "false"
+		elseif kind == "table" then
+			if seen[item] then
+				return false
+			end
+			seen[item] = true
+			local ok = is_list(item) and write_list(item, depth) or write_map(item, depth)
+			seen[item] = nil
+			if not ok then
+				return false
+			end
+		else
+			return false
+		end
+		return true
+	end
+
+	if not write(value, 0) then
 		return nil
 	end
+	return table.concat(out) .. "\n"
+end
+
+local function encode()
 	local ok, body = pcall(function()
-		return http:JSONEncode(data)
+		return encode_json(data)
 	end)
 	return ok and body or nil
 end
