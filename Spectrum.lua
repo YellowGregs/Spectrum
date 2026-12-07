@@ -11443,6 +11443,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	local disabled = opts.disabled == true
 	local allow_mouse = opts.allowMouse ~= false
 	local allow_gamepad = opts.allowGamepad ~= false
+	local allow_hidden = opts.allowHidden == true
 	local clear_on_delete = opts.clearOnDelete ~= false
 	local mobile = win._mobile
 	local row = win._row(mobile and 40 or 34)
@@ -11555,6 +11556,15 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		end
 	end
 
+	local function release_held()
+		local was_held = next(held) ~= nil
+		held = {}
+		release_action()
+		if was_held and key and callback then
+			callback(key, false)
+		end
+	end
+
 	local function press_action()
 		if not action then
 			return
@@ -11614,7 +11624,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 	end
 
 	local function toggle_capture()
-		if disabled then
+		if disabled or not win.Gui.Visible then
 			return
 		end
 		if not listening and capturing() then
@@ -11644,12 +11654,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 			listening = false
 			capture_off()
 		end
-		if active then
-			active = false
-			if on_release then
-				pcall(on_release)
-			end
-		end
+		release_held()
 	end)
 
 	local function cancel_capture()
@@ -11741,7 +11746,8 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 		if capturing() then
 			return
 		end
-		if processed or util.focused_text_box() or S.splash_open or not win.Gui.Visible then
+		-- allowHidden keeps activation live while the window is closed and capture above stays gated had alittle problem with this for RandomAssistV1.2
+		if processed or util.focused_text_box() or S.splash_open or (not win.Gui.Visible and not allow_hidden) then
 			return
 		end
 		if key and id == key and not held[id] then
@@ -11814,13 +11820,7 @@ function inputs.keybind(win, text, default, callback, icon, opts)
 				listening = false
 				capture_off()
 			end
-			held = {}
-			if active then
-				active = false
-				if on_release then
-					pcall(on_release)
-				end
-			end
+			release_held()
 		end
 		sync()
 		if win._nav_refresh then
@@ -14524,7 +14524,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.3.1"
+Library.Build = "1.3.2"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
