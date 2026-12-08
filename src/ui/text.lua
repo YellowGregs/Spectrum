@@ -47,7 +47,7 @@ function text.section(win, title, icon, opts)
 		icon = opts.icon
 	end
 	icon = type(icon) == "string" and icon ~= "" and icon or nil
-	local card = win._design == "sidebar"
+	local card = win._design == "slate"
 	local height = win._mobile and (card and 36 or 34) or (card and 30 or 26)
 	local holder = win._slot(height, true)
 	local record = win._new_section(opts.open == true, title, opts.id)
@@ -58,9 +58,6 @@ function text.section(win, title, icon, opts)
 		ZIndex = 2,
 		Parent = holder,
 	})
-	if card then
-		util.corner(band, 3)
-	end
 	util.depth(band, 0.55)
 	local tick = util.new("Frame", {
 		BackgroundColor3 = values().accent,
@@ -71,12 +68,12 @@ function text.section(win, title, icon, opts)
 		Parent = band,
 	})
 	local top = util.new("Frame", {
-		BackgroundColor3 = values().line,
-		BackgroundTransparency = 0.35,
+		Name = "edge_top",
+		BackgroundColor3 = card and values().accent or values().line,
+		BackgroundTransparency = card and 0.78 or 0.35,
 		BorderSizePixel = 0,
 		Position = UDim2.new(0, 0, 0, 0),
 		Size = UDim2.new(1, 0, 0, 1),
-		Visible = not card,
 		ZIndex = 3,
 		Parent = band,
 	})
@@ -105,12 +102,12 @@ function text.section(win, title, icon, opts)
 		end
 	end
 	local bottom = util.new("Frame", {
-		BackgroundColor3 = values().line,
-		BackgroundTransparency = 0.3,
+		Name = "edge_bottom",
+		BackgroundColor3 = card and values().accent or values().line,
+		BackgroundTransparency = card and 0.78 or 0.3,
 		BorderSizePixel = 0,
 		Position = UDim2.new(0, 0, 1, -1),
 		Size = UDim2.new(1, 0, 0, 1),
-		Visible = not card,
 		ZIndex = 3,
 		Parent = band,
 	})
@@ -137,7 +134,7 @@ function text.section(win, title, icon, opts)
 			return values().hover
 		end
 		if card then
-			return values().raised:Lerp(values().accent, 0.12)
+			return values().raised:Lerp(values().accent, 0.16)
 		end
 		return values().raised
 	end
@@ -185,8 +182,8 @@ function text.section(win, title, icon, opts)
 		band.BackgroundColor3 = band_face(hovered)
 		tick.BackgroundColor3 = values().accent
 		caption.TextColor3 = values().text
-		top.BackgroundColor3 = values().line
-		bottom.BackgroundColor3 = values().line
+		top.BackgroundColor3 = card and values().accent or values().line
+		bottom.BackgroundColor3 = card and values().accent or values().line
 		if emblem then
 			icons.tint(emblem, values().accent)
 		end

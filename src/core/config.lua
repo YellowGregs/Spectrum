@@ -467,6 +467,18 @@ function config.design(value)
 	return data.settings and data.settings.design
 end
 
+function config.design_global(value)
+	if value ~= nil then
+		data.settings = type(data.settings) == "table" and data.settings or {}
+		local next_value = value == true
+		if (data.settings.design_global == true) ~= next_value then
+			data.settings.design_global = next_value
+			config.touch()
+		end
+	end
+	return data.settings and data.settings.design_global == true
+end
+
 function config.toggle_key(value)
 	if value ~= nil then
 		data.settings.toggle_key = tostring(value)

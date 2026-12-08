@@ -38,9 +38,9 @@ local DESIGN_SPECS = {
 		cap = 0.56,
 		side_width = 0,
 	},
-	sidebar = {
-		name = "sidebar",
-		label = "Sidebar",
+	slate = {
+		name = "slate",
+		label = "Slate",
 		tabs = "side",
 		head = 38,
 		head_mobile = 44,
@@ -50,11 +50,11 @@ local DESIGN_SPECS = {
 		width_mobile = 460,
 		min_width = 340,
 		min_width_mobile = 280,
-		pad = 6,
-		gap = 4,
+		pad = 8,
+		gap = 5,
 		card = true,
 		cap = 0.66,
-		side_width = 106,
+		side_width = 108,
 	},
 }
 
@@ -64,15 +64,17 @@ local DESIGN_ALIASES = {
 	original = "spectrum",
 	design1 = "spectrum",
 	["1"] = "spectrum",
-	sidebar = "sidebar",
-	panel = "sidebar",
-	kavo = "sidebar",
-	design2 = "sidebar",
-	["2"] = "sidebar",
+	slate = "slate",
+	sidebar = "slate",
+	panel = "slate",
+	kavo = "slate",
+	design2 = "slate",
+	["2"] = "slate",
 }
 
-local DESIGN_ORDER = { "spectrum", "sidebar" }
+local DESIGN_ORDER = { "spectrum", "slate" }
 local default_design = "spectrum"
+local design_global = false
 
 local function design_spec(name)
 	if type(name) == "number" then
@@ -85,17 +87,24 @@ local function design_spec(name)
 	return key and DESIGN_SPECS[key] or nil
 end
 
-function Window.set_design(name)
+function Window.set_design(name, global)
 	local spec = design_spec(name)
 	if not spec then
 		return false
 	end
 	default_design = spec.name
+	if global ~= nil then
+		design_global = global == true
+	end
 	return true
 end
 
 function Window.get_design()
 	return default_design
+end
+
+function Window.is_design_global()
+	return design_global
 end
 
 function Window.design_list()
@@ -125,10 +134,10 @@ function Window.metrics(name, mobile, view)
 		gap = spec.gap,
 		card = spec.card,
 		cap = spec.cap,
-		sidebar = side,
-		sidebar_width = side and spec.side_width or 0,
+		rail = side,
+		rail_width = side and spec.side_width or 0,
 	}
-	out.content_left = out.sidebar_width + out.pad
+	out.content_left = out.rail_width + out.pad
 	return out
 end
 
@@ -218,7 +227,11 @@ function Window.new(title, opts)
 	title = title or "Window"
 	local mobile = env.mobile
 	local vp = env.viewport()
-	local spec = design_spec(opts.design) or design_spec(default_design) or DESIGN_SPECS.spectrum
+	local picked
+	if not design_global or opts.global == false then
+		picked = design_spec(opts.design)
+	end
+	local spec = picked or design_spec(default_design) or DESIGN_SPECS.spectrum
 	local side_mode = spec.tabs == "side" and not mobile
 	local key = config.window_key(title)
 	local saved = config.window_state(key)
@@ -234,7 +247,7 @@ function Window.new(title, opts)
 	local row_base = base.row
 	local min_width = min_width_at(vp)
 	local width = math.clamp(preferred, min_width, math.max(min_width, vp.X - 20))
-	local cap = content_cap(vp, head, spec.cap)
+	local cap = content_cap(vp, head, base.cap)
 	local height_override
 	if saved and type(saved.height) == "number" then
 		height_override = math.clamp(saved.height, 34, max_body_height(vp, head))
@@ -255,7 +268,7 @@ function Window.new(title, opts)
 	local w = {}
 	w._mobile = mobile
 	w._design = spec.name
-	w._card = spec.card == true
+	w._card = base.card == true
 	w._rowBase = row_base
 	w._head = head
 	w._scroll = nil
@@ -621,7 +634,7 @@ function Window.new(title, opts)
 	w._scroll = scroll
 
 	local list = util.new("UIListLayout", {
-		Padding = UDim.new(0, spec.gap),
+		Padding = UDim.new(0, base.gap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = scroll,
 	})
@@ -667,7 +680,7 @@ function Window.new(title, opts)
 	style.paint(paint_grip)
 
 	local tab_h = mobile and (spec.tabs == "side" and 42 or 36) or 32
-	local side_chip_h = 30
+	local side_chip_h = 34
 	local tabs = {}
 	local section_records = {}
 	local default_tab = {
@@ -722,11 +735,11 @@ function Window.new(title, opts)
 	local strip, rail, side, side_rail, strip_seam, side_seam
 	if side_mode then
 		side = util.new("Frame", {
-			Name = "sidebar",
-			BackgroundColor3 = values().raised,
+			Name = "rail",
+			BackgroundColor3 = values().panel,
 			BorderSizePixel = 0,
 			Position = UDim2.fromOffset(0, head),
-			Size = UDim2.new(0, spec.side_width, 1, -head),
+			Size = UDim2.new(0, base.rail_width, 1, -head),
 			Visible = false,
 			ZIndex = 3,
 			Parent = body,
@@ -773,7 +786,7 @@ function Window.new(title, opts)
 	end
 
 	local function content_left()
-		return ((side_mode and #tabs > 1) and spec.side_width or 0) + spec.pad
+		return ((side_mode and #tabs > 1) and base.rail_width or 0) + base.pad
 	end
 
 	local function chrome()
@@ -781,7 +794,7 @@ function Window.new(title, opts)
 	end
 
 	local function size_content(height)
-		scroll.Size = UDim2.new(1, -(content_left() + spec.pad), 0, height)
+		scroll.Size = UDim2.new(1, -(content_left() + base.pad), 0, height)
 	end
 
 	local function place_content()
@@ -809,7 +822,7 @@ function Window.new(title, opts)
 	end
 
 	local function fit(animate)
-		cap = content_cap(env.viewport(), chrome(), spec.cap)
+		cap = content_cap(env.viewport(), chrome(), base.cap)
 		local content_height = math.max(0, list.AbsoluteContentSize.Y + 2)
 		local height
 		if height_override then
@@ -836,8 +849,12 @@ function Window.new(title, opts)
 		local on = tab == active_tab
 		if side_mode then
 			tab.chip.BackgroundColor3 = on and values().accent or values().hover
-			tab.chip.BackgroundTransparency = on and 0.86 or 1
+			tab.chip.BackgroundTransparency = on and 0.8 or 1
 			tab.chip.TextColor3 = on and values().accent or values().muted
+			if tab.chip_mark then
+				tab.chip_mark.Visible = on
+				tab.chip_mark.BackgroundColor3 = values().accent
+			end
 			if tab.chip_edge then
 				tab.chip_edge.Color = on and values().accent or values().line
 				tab.chip_edge.Transparency = on and 0.55 or 1
@@ -880,15 +897,29 @@ function Window.new(title, opts)
 			Font = font(),
 			Text = string.upper(tab.name),
 			TextColor3 = values().muted,
-			TextSize = util.size(9),
+			TextSize = util.size(vertical and 10 or 9),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 4,
 			Parent = vertical and side_rail or rail,
 		})
-		util.corner(chip, vertical and 3 or 0)
+		util.corner(chip, vertical and 4 or 0)
 		local chip_edge = util.stroke(chip, values().line, 1)
 		tab.chip_edge = chip_edge
+		if vertical then
+			tab.chip_mark = util.new("Frame", {
+				Name = "active",
+				BackgroundColor3 = values().accent,
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 0, 0.5, 0),
+				Size = UDim2.fromOffset(2, 14),
+				Visible = false,
+				ZIndex = 6,
+				Parent = chip,
+			})
+			util.corner(tab.chip_mark, 1)
+		end
 		if not vertical then
 			util.new("UISizeConstraint", {
 				MaxSize = Vector2.new(mobile and 132 or 152, tab_h),
@@ -1180,7 +1211,7 @@ function Window.new(title, opts)
 		end
 		local min_width = min_width_at(view)
 		width = math.clamp(preferred, min_width, math.max(min_width, view.X - 20))
-		cap = content_cap(view, chrome(), spec.cap)
+		cap = content_cap(view, chrome(), base.cap)
 		if height_override then
 			height_override = math.clamp(height_override, 34, max_body_height(view, chrome()))
 		end
@@ -1307,7 +1338,7 @@ function Window.new(title, opts)
 
 	local function make_row(tab, height)
 		local row = slot_for(tab, height or row_base, nil)
-		if spec.card then
+		if base.card then
 			row.BackgroundColor3 = values().panel
 			row.BackgroundTransparency = 0
 			util.corner(row)
@@ -1658,7 +1689,7 @@ function Window.new(title, opts)
 		tab.facade = api
 		api._mobile = mobile
 		api._design = spec.name
-		api._card = spec.card == true
+		api._card = base.card == true
 		api._head = chrome()
 		api._scroll = scroll
 		api.Gui = root
@@ -1890,7 +1921,7 @@ function Window.new(title, opts)
 			strip_seam.BackgroundColor3 = values().line
 		end
 		if side then
-			side.BackgroundColor3 = values().raised
+			side.BackgroundColor3 = values().panel
 			side_seam.BackgroundColor3 = values().line
 		end
 		backdrop_scrim.BackgroundColor3 = values().background:Lerp(Color3.new(0, 0, 0), 0.7)
