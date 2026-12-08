@@ -5,7 +5,7 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.3.2"
+Library.Build = "1.4.0"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
@@ -13,6 +13,10 @@ if type(previous) == "table" and previous ~= Library and type(previous.Destroy) 
 end
 
 config.load()
+local saved_design = config.design()
+if saved_design then
+	S.window.set_design(saved_design)
+end
 if S.sounds and S.sounds.restore then
 	S.sounds.restore()
 end
@@ -148,6 +152,22 @@ end
 
 function Library:GetDesign()
 	return S.style.copy()
+end
+
+function Library:SetDesign(name)
+	local ok = S.window.set_design(name)
+	if ok then
+		config.design(S.window.get_design())
+	end
+	return ok
+end
+
+function Library:GetDesignName()
+	return S.window.get_design()
+end
+
+function Library:GetDesigns()
+	return S.window.design_list()
 end
 
 function Library:SetFont(name)
@@ -370,6 +390,10 @@ end
 
 function Library:LoadConfig(name)
 	config.load(name)
+	local saved = config.design()
+	if saved then
+		S.window.set_design(saved)
+	end
 	if S.sounds and S.sounds.restore then
 		S.sounds.restore()
 	end

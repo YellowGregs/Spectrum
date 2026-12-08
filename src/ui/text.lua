@@ -47,7 +47,8 @@ function text.section(win, title, icon, opts)
 		icon = opts.icon
 	end
 	icon = type(icon) == "string" and icon ~= "" and icon or nil
-	local height = win._mobile and 34 or 26
+	local card = win._design == "sidebar"
+	local height = win._mobile and (card and 36 or 34) or (card and 30 or 26)
 	local holder = win._slot(height, true)
 	local record = win._new_section(opts.open == true, title, opts.id)
 	local band = util.new("Frame", {
@@ -57,6 +58,9 @@ function text.section(win, title, icon, opts)
 		ZIndex = 2,
 		Parent = holder,
 	})
+	if card then
+		util.corner(band, 3)
+	end
 	util.depth(band, 0.55)
 	local tick = util.new("Frame", {
 		BackgroundColor3 = values().accent,
@@ -72,6 +76,7 @@ function text.section(win, title, icon, opts)
 		BorderSizePixel = 0,
 		Position = UDim2.new(0, 0, 0, 0),
 		Size = UDim2.new(1, 0, 0, 1),
+		Visible = not card,
 		ZIndex = 3,
 		Parent = band,
 	})
@@ -105,6 +110,7 @@ function text.section(win, title, icon, opts)
 		BorderSizePixel = 0,
 		Position = UDim2.new(0, 0, 1, -1),
 		Size = UDim2.new(1, 0, 0, 1),
+		Visible = not card,
 		ZIndex = 3,
 		Parent = band,
 	})
@@ -126,9 +132,18 @@ function text.section(win, title, icon, opts)
 		Parent = band,
 	})
 	local hovered = false
+	local function band_face(on)
+		if on then
+			return values().hover
+		end
+		if card then
+			return values().raised:Lerp(values().accent, 0.12)
+		end
+		return values().raised
+	end
 	local function tint_band(on)
 		hovered = on
-		util.tween(band, 0.1, { BackgroundColor3 = on and values().hover or values().raised })
+		util.tween(band, 0.1, { BackgroundColor3 = band_face(on) })
 	end
 	hit.MouseEnter:Connect(function()
 		tint_band(true)
@@ -167,7 +182,7 @@ function text.section(win, title, icon, opts)
 	end)
 
 	style.paint(function()
-		band.BackgroundColor3 = hovered and values().hover or values().raised
+		band.BackgroundColor3 = band_face(hovered)
 		tick.BackgroundColor3 = values().accent
 		caption.TextColor3 = values().text
 		top.BackgroundColor3 = values().line

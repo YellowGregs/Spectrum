@@ -344,7 +344,9 @@ function inputs.toggle(win, text, a, b, opts)
 		ZIndex = 1,
 		Parent = row,
 	})
-	util.hover(hit)
+	if not win._card then
+		util.hover(hit)
+	end
 
 	local bound_key
 	local bind_listening = false

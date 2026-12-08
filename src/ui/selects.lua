@@ -882,7 +882,9 @@ function selects.dropdown(win, title, options, default, callback, multi, icon, o
 		ZIndex = 1,
 		Parent = row,
 	})
-	util.hover(hit)
+	if not win._card then
+		util.hover(hit)
+	end
 	util.tap(hit, function()
 		if disabled then
 			return
@@ -1826,7 +1828,9 @@ function selects.colorpicker(win, title, default, callback, icon, opts)
 		ZIndex = 1,
 		Parent = row,
 	})
-	util.hover(hit)
+	if not win._card then
+		util.hover(hit)
+	end
 	util.tap(hit, function()
 		if disabled then
 			return
