@@ -7,7 +7,6 @@ local profile = "default"
 local data = {}
 local windows = {}
 local registry = {}
-local window_free = {}
 local window_counts = {}
 local value_counts = {}
 local scheduled = false
@@ -355,33 +354,12 @@ end
 
 function config.window_key(title)
 	local name = tostring(title or "Window")
-	local free = window_free[name]
-	if free and #free > 0 then
-		return table.remove(free, 1)
-	end
 	local count = (window_counts[name] or 0) + 1
 	window_counts[name] = count
 	if count == 1 then
 		return name
 	end
 	return name .. "#" .. count
-end
-
-function config.release_window(key)
-	if not key then
-		return
-	end
-	windows[key] = nil
-	registry[key] = nil
-	value_counts[key] = nil
-	local name = key:match("^([^#]+)") or key
-	window_free[name] = window_free[name] or {}
-	for _, existing in ipairs(window_free[name]) do
-		if existing == key then
-			return
-		end
-	end
-	window_free[name][#window_free[name] + 1] = key
 end
 
 function config.window_state(key)
@@ -489,18 +467,6 @@ function config.design(value)
 	return data.settings and data.settings.design
 end
 
-function config.design_version(value)
-	if value ~= nil then
-		data.settings = type(data.settings) == "table" and data.settings or {}
-		local next_value = tonumber(value)
-		if next_value and data.settings.design_version ~= next_value then
-			data.settings.design_version = next_value
-			config.touch()
-		end
-	end
-	return data.settings and data.settings.design_version
-end
-
 function config.design_global(value)
 	if value ~= nil then
 		data.settings = type(data.settings) == "table" and data.settings or {}
@@ -511,20 +477,6 @@ function config.design_global(value)
 		end
 	end
 	return data.settings and data.settings.design_global == true
-end
-
-function config.migrate_design()
-	if (tonumber(config.design_version()) or 0) >= 2 then
-		return false
-	end
-	local had_design = config.design() ~= nil
-	config.design("spectrum")
-	config.design_global(false)
-	config.design_version(2)
-	if had_design then
-		config.save()
-	end
-	return true
 end
 
 function config.toggle_key(value)

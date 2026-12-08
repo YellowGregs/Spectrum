@@ -55,6 +55,8 @@ local DESIGN_SPECS = {
 		card = true,
 		cap = 0.66,
 		side_width = 108,
+		solo_side_width = 84,
+		min_width_solo = 380,
 	},
 }
 
@@ -136,8 +138,11 @@ function Window.metrics(name, mobile, view)
 		cap = spec.cap,
 		rail = side,
 		rail_width = side and spec.side_width or 0,
+		rail_width_solo = side and (spec.solo_side_width or spec.side_width) or 0,
+		min_width_solo = side and spec.min_width_solo or nil,
 	}
 	out.content_left = out.rail_width + out.pad
+	out.content_left_solo = out.rail_width_solo + out.pad
 	return out
 end
 
@@ -233,21 +238,24 @@ function Window.new(title, opts)
 	end
 	local spec = picked or design_spec(default_design) or DESIGN_SPECS.spectrum
 	local side_mode = spec.tabs == "side" and not mobile
+	local solo_now = side_mode
 	local key = config.window_key(title)
-	local skip_destroy_remember = false
 	local saved = config.window_state(key)
 	local base = Window.metrics(spec.name, mobile, vp)
 	local function min_width_at(view)
-		return math.min(mobile and spec.min_width_mobile or spec.min_width, math.max(160, view.X - 20))
+		local design_min = mobile and spec.min_width_mobile or (solo_now and spec.min_width_solo or spec.min_width)
+		return math.min(design_min, math.max(160, view.X - 20))
 	end
 	local preferred = opts.width or base.width
 	if saved and type(saved.width) == "number" then
 		preferred = saved.width
 	end
+	local solo_widened = false
 	local head = base.head
 	local row_base = base.row
 	local min_width = min_width_at(vp)
 	local width = math.clamp(preferred, min_width, math.max(min_width, vp.X - 20))
+	solo_widened = side_mode and width > preferred
 	local cap = content_cap(vp, head, base.cap)
 	local height_override
 	if saved and type(saved.height) == "number" then
@@ -681,7 +689,7 @@ function Window.new(title, opts)
 	style.paint(paint_grip)
 
 	local tab_h = mobile and (spec.tabs == "side" and 42 or 36) or 32
-	local side_chip_h = 36
+	local side_chip_h = 34
 	local tabs = {}
 	local section_records = {}
 	local default_tab = {
@@ -717,15 +725,15 @@ function Window.new(title, opts)
 		})
 		util.new("UIListLayout", {
 			FillDirection = vertical and Enum.FillDirection.Vertical or Enum.FillDirection.Horizontal,
-			Padding = UDim.new(0, vertical and 3 or (spec.tabs == "side" and 6 or 4)),
+			Padding = UDim.new(0, vertical and 2 or (spec.tabs == "side" and 6 or 4)),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			HorizontalAlignment = vertical and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Left,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 			Parent = rail,
 		})
 		util.new("UIPadding", {
-			PaddingTop = UDim.new(0, vertical and 6 or 0),
-			PaddingBottom = UDim.new(0, vertical and 6 or 0),
+			PaddingTop = UDim.new(0, vertical and 5 or 0),
+			PaddingBottom = UDim.new(0, vertical and 5 or 0),
 			PaddingLeft = UDim.new(0, pad_left),
 			PaddingRight = UDim.new(0, pad_right or 6),
 			Parent = rail,
@@ -786,8 +794,15 @@ function Window.new(title, opts)
 		return head + (strip_visible and tab_h or 0)
 	end
 
+	local function rail_width()
+		if not side_mode then
+			return 0
+		end
+		return solo_now and base.rail_width_solo or base.rail_width
+	end
+
 	local function content_left()
-		return (side_mode and base.rail_width or 0) + base.pad
+		return rail_width() + base.pad
 	end
 
 	local function chrome()
@@ -804,6 +819,15 @@ function Window.new(title, opts)
 	end
 
 	local function layout_chrome()
+		local was_solo = solo_now
+		solo_now = side_mode and #tabs <= 1
+		if was_solo and not solo_now and solo_widened then
+			solo_widened = false
+			local view = env.viewport()
+			local min_width = min_width_at(view)
+			width = math.clamp(preferred, min_width, math.max(min_width, view.X - 20))
+			root.Size = UDim2.fromOffset(width, root.Size.Y.Offset)
+		end
 		local show = #tabs > 1 and open
 		strip_visible = not side_mode and show
 		side_visible = side_mode and open
@@ -812,6 +836,7 @@ function Window.new(title, opts)
 		end
 		if side then
 			side.Visible = side_visible
+			side.Size = UDim2.new(0, rail_width(), 1, -head)
 		end
 		place_content()
 		w._head = content_top()
@@ -824,6 +849,10 @@ function Window.new(title, opts)
 
 	local function fit(animate)
 		cap = content_cap(env.viewport(), chrome(), base.cap)
+		local floor = min_width_at(env.viewport())
+		if width < floor then
+			width = floor
+		end
 		local content_height = math.max(0, list.AbsoluteContentSize.Y + 2)
 		local height
 		if height_override then
@@ -849,12 +878,12 @@ function Window.new(title, opts)
 		end
 		local on = tab == active_tab
 		if side_mode then
-			tab.chip.BackgroundColor3 = on and values().accent or values().hover
-			tab.chip.BackgroundTransparency = on and 0.74 or 1
+			tab.chip.BackgroundColor3 = values().hover
+			tab.chip.BackgroundTransparency = on and 0.06 or 1
 			tab.chip.TextColor3 = on and values().accent or values().muted
 			if tab.chip_edge then
-				tab.chip_edge.Color = on and values().accent or values().line
-				tab.chip_edge.Transparency = on and 0.55 or 1
+				tab.chip_edge.Color = values().line
+				tab.chip_edge.Transparency = 1
 			end
 			icons.tint(tab.emblem, on and values().accent or values().muted)
 		elseif spec.tabs == "side" then
@@ -892,9 +921,9 @@ function Window.new(title, opts)
 			LayoutOrder = tab.order,
 			Size = vertical and UDim2.new(1, 0, 0, side_chip_h) or UDim2.fromOffset(0, tab_h - 2),
 			Font = font(),
-			Text = string.upper(tab.name),
+			Text = vertical and tab.name or string.upper(tab.name),
 			TextColor3 = values().muted,
-			TextSize = util.size(vertical and 10 or 9),
+			TextSize = util.size(vertical and 11 or 9),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 4,
@@ -910,8 +939,8 @@ function Window.new(title, opts)
 			})
 		end
 		local has_icon = type(tab.icon) == "string" and tab.icon ~= ""
-		local pad_left = vertical and (has_icon and 22 or 8) or (has_icon and 21 or 7)
-		local pad_right = vertical and 6 or 7
+		local pad_left = vertical and (has_icon and 24 or 12) or (has_icon and 21 or 7)
+		local pad_right = vertical and 8 or 7
 		local padding = util.new("UIPadding", {
 			PaddingLeft = UDim.new(0, pad_left),
 			PaddingRight = UDim.new(0, pad_right),
@@ -922,7 +951,7 @@ function Window.new(title, opts)
 			emblem = icons.image(chip, tab.icon, 11, values().muted)
 			if emblem then
 				emblem.AnchorPoint = Vector2.new(0, 0.5)
-				emblem.Position = UDim2.new(0, (vertical and 8 or 7) - pad_left, 0.5, 0)
+				emblem.Position = UDim2.new(0, (vertical and 9 or 7) - pad_left, 0.5, 0)
 				icons.layer(emblem, 5)
 			else
 				padding.PaddingLeft = UDim.new(0, vertical and 8 or 7)
@@ -1112,6 +1141,7 @@ function Window.new(title, opts)
 		if width_changed then
 			width = next_width
 			preferred = width
+			solo_widened = false
 		end
 		if height_changed then
 			height_override = math.clamp(resize_from_height + delta_y, 34, max_body_height(view, chrome()))
@@ -1811,11 +1841,8 @@ function Window.new(title, opts)
 		fold(state)
 	end
 
-	function w:Destroy(skip_remember)
-		skip_destroy_remember = skip_remember == true
-		if not skip_destroy_remember then
-			remember()
-		end
+	function w:Destroy()
+		remember()
 		root:Destroy()
 	end
 
@@ -1870,10 +1897,7 @@ function Window.new(title, opts)
 	})
 
 	root.Destroying:Connect(function()
-		if not skip_destroy_remember then
-			remember()
-		end
-		config.release_window(key)
+		remember()
 		modal.dismiss()
 		if tooltip then
 			tooltip.hide()

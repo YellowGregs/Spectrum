@@ -13,7 +13,6 @@ if type(previous) == "table" and previous ~= Library and type(previous.Destroy) 
 end
 
 local function apply_saved_design()
-	config.migrate_design()
 	S.window.set_design(config.design() or "spectrum", config.design_global())
 end
 
