@@ -8794,6 +8794,7 @@ local DESIGN_SPECS = {
 		gap = 5,
 		card = true,
 		cap = 0.66,
+		top = 8,
 		side_width = 108,
 		solo_side_width = 84,
 		min_width_solo = 380,
@@ -8876,6 +8877,7 @@ function Window.metrics(name, mobile, view)
 		gap = spec.gap,
 		card = spec.card,
 		cap = spec.cap,
+		top = side and spec.top or 0,
 		rail = side,
 		rail_width = side and spec.side_width or 0,
 		rail_width_solo = side and (spec.solo_side_width or spec.side_width) or 0,
@@ -9467,8 +9469,8 @@ function Window.new(title, opts)
 			FillDirection = vertical and Enum.FillDirection.Vertical or Enum.FillDirection.Horizontal,
 			Padding = UDim.new(0, vertical and 2 or (spec.tabs == "side" and 6 or 4)),
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = vertical and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Left,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
+			HorizontalAlignment = Enum.HorizontalAlignment.Left,
+			VerticalAlignment = vertical and Enum.VerticalAlignment.Top or Enum.VerticalAlignment.Center,
 			Parent = rail,
 		})
 		util.new("UIPadding", {
@@ -9531,7 +9533,7 @@ function Window.new(title, opts)
 	end
 
 	local function content_top()
-		return head + (strip_visible and tab_h or 0)
+		return head + (side_mode and base.top or 0) + (strip_visible and tab_h or 0)
 	end
 
 	local function rail_width()
@@ -9546,7 +9548,7 @@ function Window.new(title, opts)
 	end
 
 	local function chrome()
-		return content_top()
+		return open and content_top() or head
 	end
 
 	local function size_content(height)
@@ -10564,6 +10566,9 @@ function Window.new(title, opts)
 			tab.tooltip = note
 			tab.preferred = tab_preferred(tab_spec)
 			tab.implicit = false
+			if tab.chip and tab.chip.Parent then
+				tab.chip:Destroy()
+			end
 			chip_for(tab)
 		else
 			tab = make_tab(label, tab_icon, note, #tabs + 1, tab_spec)
@@ -10701,6 +10706,10 @@ function Window.new(title, opts)
 		end
 	end)
 
+	if side_mode and not default_tab.chip then
+		chip_for(default_tab)
+		paint_tab(default_tab)
+	end
 	layout_chrome()
 	fit(false)
 	Window.windows[#Window.windows + 1] = w
