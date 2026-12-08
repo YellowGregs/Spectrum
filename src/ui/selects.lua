@@ -859,6 +859,7 @@ function selects.dropdown(win, title, options, default, callback, multi, icon, o
 	end
 
 	key = win._bind(multi and "multi" or "dropdown", title, {
+		save = opts.save,
 		set = apply,
 		apply = function(value)
 			apply(value)

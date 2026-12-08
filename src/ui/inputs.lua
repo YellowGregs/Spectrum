@@ -575,6 +575,7 @@ function inputs.toggle(win, text, a, b, opts)
 
 	sync()
 	key = win._bind("toggle", text, {
+		save = opts.save,
 		set = function(value)
 			set(value, false)
 		end,
@@ -592,6 +593,7 @@ function inputs.toggle(win, text, a, b, opts)
 	})
 	if pc then
 		bind_id = win._bind("bind", text, {
+			save = opts.save,
 			set = function(value)
 				bound_key = type(value) == "string" and value ~= "" and value or nil
 				sync_bind()

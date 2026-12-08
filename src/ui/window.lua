@@ -234,6 +234,7 @@ function Window.new(title, opts)
 	local spec = picked or design_spec(default_design) or DESIGN_SPECS.spectrum
 	local side_mode = spec.tabs == "side" and not mobile
 	local key = config.window_key(title)
+	local skip_destroy_remember = false
 	local saved = config.window_state(key)
 	local base = Window.metrics(spec.name, mobile, vp)
 	local function min_width_at(view)
@@ -680,7 +681,7 @@ function Window.new(title, opts)
 	style.paint(paint_grip)
 
 	local tab_h = mobile and (spec.tabs == "side" and 42 or 36) or 32
-	local side_chip_h = 34
+	local side_chip_h = 36
 	local tabs = {}
 	local section_records = {}
 	local default_tab = {
@@ -699,7 +700,7 @@ function Window.new(title, opts)
 	local strip_visible = false
 	local side_visible = false
 
-	local function new_rail(parent, vertical, pad_left)
+	local function new_rail(parent, vertical, pad_left, pad_right)
 		local rail = util.new("ScrollingFrame", {
 			Name = "rail",
 			BackgroundTransparency = 1,
@@ -726,7 +727,7 @@ function Window.new(title, opts)
 			PaddingTop = UDim.new(0, vertical and 6 or 0),
 			PaddingBottom = UDim.new(0, vertical and 6 or 0),
 			PaddingLeft = UDim.new(0, pad_left),
-			PaddingRight = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, pad_right or 6),
 			Parent = rail,
 		})
 		return rail
@@ -755,7 +756,7 @@ function Window.new(title, opts)
 			ZIndex = 5,
 			Parent = side,
 		})
-		side_rail = new_rail(side, true, 6)
+		side_rail = new_rail(side, true, 0, 0)
 	else
 		strip = util.new("Frame", {
 			Name = "tabs",
@@ -786,7 +787,7 @@ function Window.new(title, opts)
 	end
 
 	local function content_left()
-		return ((side_mode and #tabs > 1) and base.rail_width or 0) + base.pad
+		return (side_mode and base.rail_width or 0) + base.pad
 	end
 
 	local function chrome()
@@ -805,7 +806,7 @@ function Window.new(title, opts)
 	local function layout_chrome()
 		local show = #tabs > 1 and open
 		strip_visible = not side_mode and show
-		side_visible = side_mode and show
+		side_visible = side_mode and open
 		if strip then
 			strip.Visible = strip_visible
 		end
@@ -849,12 +850,8 @@ function Window.new(title, opts)
 		local on = tab == active_tab
 		if side_mode then
 			tab.chip.BackgroundColor3 = on and values().accent or values().hover
-			tab.chip.BackgroundTransparency = on and 0.8 or 1
+			tab.chip.BackgroundTransparency = on and 0.74 or 1
 			tab.chip.TextColor3 = on and values().accent or values().muted
-			if tab.chip_mark then
-				tab.chip_mark.Visible = on
-				tab.chip_mark.BackgroundColor3 = values().accent
-			end
 			if tab.chip_edge then
 				tab.chip_edge.Color = on and values().accent or values().line
 				tab.chip_edge.Transparency = on and 0.55 or 1
@@ -903,23 +900,9 @@ function Window.new(title, opts)
 			ZIndex = 4,
 			Parent = vertical and side_rail or rail,
 		})
-		util.corner(chip, vertical and 4 or 0)
+		util.corner(chip, 0)
 		local chip_edge = util.stroke(chip, values().line, 1)
 		tab.chip_edge = chip_edge
-		if vertical then
-			tab.chip_mark = util.new("Frame", {
-				Name = "active",
-				BackgroundColor3 = values().accent,
-				BorderSizePixel = 0,
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 0, 0.5, 0),
-				Size = UDim2.fromOffset(2, 14),
-				Visible = false,
-				ZIndex = 6,
-				Parent = chip,
-			})
-			util.corner(tab.chip_mark, 1)
-		end
 		if not vertical then
 			util.new("UISizeConstraint", {
 				MaxSize = Vector2.new(mobile and 132 or 152, tab_h),
@@ -1419,11 +1402,16 @@ function Window.new(title, opts)
 	w._modal = modal
 
 	function w._bind(kind, label, api)
+		if type(api) == "table" and api.save == false then
+			return nil
+		end
 		return config.bind(key, kind, label, api)
 	end
 
 	function w._store(id, value)
-		config.put(key, id, value)
+		if id then
+			config.put(key, id, value)
+		end
 	end
 
 	w._nav_available = function()
@@ -1721,11 +1709,11 @@ function Window.new(title, opts)
 		api._modal = modal
 
 		function api._bind(kind, caption, handler)
-			return config.bind(key, kind, caption, handler)
+			return w._bind(kind, caption, handler)
 		end
 
 		function api._store(id, value)
-			config.put(key, id, value)
+			w._store(id, value)
 		end
 
 		function api._link(signal, fn)
@@ -1823,8 +1811,11 @@ function Window.new(title, opts)
 		fold(state)
 	end
 
-	function w:Destroy()
-		remember()
+	function w:Destroy(skip_remember)
+		skip_destroy_remember = skip_remember == true
+		if not skip_destroy_remember then
+			remember()
+		end
 		root:Destroy()
 	end
 
@@ -1879,7 +1870,10 @@ function Window.new(title, opts)
 	})
 
 	root.Destroying:Connect(function()
-		remember()
+		if not skip_destroy_remember then
+			remember()
+		end
+		config.release_window(key)
 		modal.dismiss()
 		if tooltip then
 			tooltip.hide()

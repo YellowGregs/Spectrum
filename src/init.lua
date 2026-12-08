@@ -5,15 +5,20 @@ local config = S.config
 local util = S.util
 local Library = {}
 Library.Version = "1.0"
-Library.Build = "1.5.0"
+Library.Build = "1.6.0"
 
 local previous = shared.Spectrum
 if type(previous) == "table" and previous ~= Library and type(previous.Destroy) == "function" then
 	pcall(previous.Destroy, previous)
 end
 
+local function apply_saved_design()
+	config.migrate_design()
+	S.window.set_design(config.design() or "spectrum", config.design_global())
+end
+
 config.load()
-S.window.set_design(config.design() or "spectrum", config.design_global())
+apply_saved_design()
 if S.sounds and S.sounds.restore then
 	S.sounds.restore()
 end
@@ -392,7 +397,7 @@ end
 
 function Library:LoadConfig(name)
 	config.load(name)
-	S.window.set_design(config.design() or "spectrum", config.design_global())
+	apply_saved_design()
 	if S.sounds and S.sounds.restore then
 		S.sounds.restore()
 	end
