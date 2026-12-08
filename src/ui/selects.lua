@@ -124,7 +124,7 @@ function selects.dropdown(win, title, options, default, callback, multi, icon, o
 	local readout = util.new("TextLabel", {
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -29, 0.5, 0),
+		Position = UDim2.new(1, -33, 0.5, 0),
 		Size = UDim2.new(0.4, 0, 1, 0),
 		Font = mono(),
 		Text = placeholder,
@@ -138,7 +138,7 @@ function selects.dropdown(win, title, options, default, callback, multi, icon, o
 
 	local chevron = util.chevron(row, mobile and 8 or 9, values().muted)
 	chevron.AnchorPoint = Vector2.new(0.5, 0.5)
-	chevron.Position = UDim2.new(1, -12, 0.5, 0)
+	chevron.Position = UDim2.new(1, -16, 0.5, 0)
 	chevron.ZIndex = 3
 
 	local pad = mobile and 4 or 6
